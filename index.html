@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FixDesk: campus IT complaints</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%231d4e89'/><path d='M8 17l5 5 11-12' stroke='%23ffd23f' stroke-width='4' fill='none'/></svg>">
+<style>
+:root{--bg:#eef3f7;--card:#fff;--ink:#14283d;--mute:#53677a;--blue:#1d4e89;--tag:#ffd23f;--line:#cbd8e3;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1b28;--card:#172636;--ink:#e8f0f7;--mute:#9db1c4;--blue:#5b9be0;--line:#2c4156;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:16px}
+h1{margin:0;font-size:2rem}h2{font-size:1.15rem;margin:28px 0 8px}
+p{margin:4px 0;color:var(--mute)}
+form,article{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:10px 0}
+article{border-left:8px solid var(--tag)}
+label{display:block;margin-bottom:10px;font-weight:600}
+input,textarea,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px;width:100%}
+button{background:var(--blue);color:#fff;border:0;cursor:pointer;font-weight:600}
+nav{display:flex;gap:8px;margin-top:14px}
+nav button{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+nav button[aria-pressed=true]{background:var(--blue);color:#fff}
+:focus-visible{outline:3px solid var(--tag)}
+</style></head><body><main>
+<h1>FixDesk</h1>
+<p>Report a broken projector, PC, printer or Wi-Fi, then track it until it's fixed.</p>
+<nav><button id="bS" aria-pressed="true">Student / faculty</button><button id="bA" aria-pressed="false">IT staff</button></nav>
+
+<form id="f">
+<label>Where is it?<input id="where" required placeholder="e.g. CSE Lab 2"></label>
+<label>What's wrong?<textarea id="what" required rows="3" placeholder="e.g. Projector shows no signal"></textarea></label>
+<button>Report problem</button>
+<p id="msg" role="status"></p>
+</form>
+
+<h2 id="head">Reported problems</h2>
+<div id="list"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const CATS={Network:/wi-?fi|internet|network|lan\b/i,Projector:/projector|hdmi|display/i,Printer:/print|toner|paper jam/i,Computer:/computer|\bpc\b|keyboard|mouse|monitor|cpu|boot/i,Software:/software|install|licen|app\b|windows/i};
+const HOURS={High:24,Medium:48,Low:72};
+const STEPS=["Reported","Assigned","In progress","Resolved"];
+let items=[],staff=false;
+try{items=JSON.parse(localStorage.getItem("fixdesk"))||[]}catch(e){}
+const save=()=>{try{localStorage.setItem("fixdesk",JSON.stringify(items))}catch(e){}};
+const norm=s=>s.toLowerCase().replace(/[^a-z0-9]/g,"");
+const triage=t=>({cat:Object.keys(CATS).find(k=>CATS[k].test(t))||"Other IT",
+pri:/exam|whole|entire|all |smoke|spark|burn|urgent/i.test(t)?"High":/slow|sometimes|minor/i.test(t)?"Low":"Medium"});
+
+function el(tag,text){const e=document.createElement(tag);if(text)e.textContent=text;return e}
+function render(){
+ const list=$("list");list.textContent="";
+ $("f").hidden=staff;
+ const rank={High:0,Medium:1,Low:2};
+ const shown=[...items].sort((a,b)=>(a.step==3)-(b.step==3)||rank[a.pri]-rank[b.pri]||b.votes-a.votes);
+ if(!shown.length)list.append(el("p",staff?"No complaints yet.":"Nothing reported yet. Use the form above."));
+ for(const c of shown){
+  const a=el("article");
+  a.append(el("strong",`${c.cat} in ${c.where}`),el("p",c.what),
+   el("p",`${c.pri} priority. ${STEPS[c.step]}. ${c.votes} affected.`),
+   el("p",c.step<3?`Due by ${new Date(c.time+HOURS[c.pri]*36e5).toLocaleString()}`:"Fixed"));
+  if(staff&&c.step<3){const b=el("button","Mark as "+STEPS[c.step+1].toLowerCase());b.onclick=()=>{c.step++;save();render()};a.append(b)}
+  list.append(a);
+ }
+}
+$("f").onsubmit=e=>{
+ e.preventDefault();
+ const where=$("where").value.trim(),what=$("what").value.trim();
+ if(!where||!what)return;
+ const t=triage(what);
+ const dup=items.find(c=>c.step<3&&c.cat===t.cat&&t.cat!=="Other IT"&&norm(c.where)===norm(where));
+ if(dup){dup.votes++;$("msg").textContent="Already reported. We added you to that complaint."}
+ else{items.push({where,what,...t,step:0,votes:1,time:Date.now()});$("msg").textContent=`Reported as ${t.cat}, ${t.pri} priority.`}
+ save();e.target.reset();render();
+};
+function role(s){staff=s;$("bS").setAttribute("aria-pressed",!s);$("bA").setAttribute("aria-pressed",s);render()}
+$("bS").onclick=()=>role(false);$("bA").onclick=()=>role(true);
+render();
+</script>
+</body></html>
